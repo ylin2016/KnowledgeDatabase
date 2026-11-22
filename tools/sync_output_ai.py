@@ -2,15 +2,19 @@
 
     ./venv/bin/python tools/sync_output_ai.py           # plan -> out/output_ai_update_<date>.csv
     ./venv/bin/python tools/sync_output_ai.py --apply   # write the Drive files
+    ... --replace-owners "Redmond 18641"                  # rewrite that feed's owner tab from the DB
 
 Needs Drive and the database, so it runs on the user's machine. Rules, each learned on
 the first run (2026-11-21):
-  - Link fields are never written: the database stores a hyperlink cell's DISPLAY TEXT
-    ("Valta Link", "Buildbook Link"), while the feed holds the real URL.
+  - A database value that is a bare link label ("Valta Link") never replaces a URL in the
+    feed. Since 2026-11-21 the import stores the URL, so this only guards cells whose live
+    sheet has no link behind them. A written URL also becomes the cell's hyperlink.
   - Numeric columns compare after parsing both sides: the database keeps 45 where the
     feed says "$45 Per stay", so a raw compare would strip the detail.
   - Nothing is blanked: a value the database lacks is kept and reported.
   - Formula cells are kept.
+  - Owner phones differing only in punctuation are left: a shared owner row carries the
+    last import's spelling, so "fixing" them flips the feeds back and forth.
   - Owners: only contact fields of owners matched BY NAME, never added, removed or
     replaced (the import drops unnamed owner columns, so the DB list is incomplete), and
     not at all for multi-workbook properties (Beachwood, Yacinde, OSBR cottages), whose
@@ -31,6 +35,12 @@ def parsed(f, v):
     return parse_money(v) if kd == "money" else parse_number(v) if kd == "number" else parse_int(v)
 
 APPLY = "--apply" in sys.argv
+# --replace-owners "<feed file stem>": rewrite that feed's owner tab from the database
+# (owner decision, per file). Repeatable.
+REPLACE_OWNERS = {sys.argv[i + 1] for i, a in enumerate(sys.argv) if a == "--replace-owners"}
+# Feeds with no database listing, left alone by the user's decision (2026-11-21).
+IGNORE = {"Mercer 3627.xlsx", "Mercer 3627 ADU.xlsx", "Mercer 3627 Main.xlsx",
+          "Sammamish 5124 -2.xlsx", "Bellevue 14507.xlsx"}
 BASE = "/Users/ylin/Google Drive/My Drive/Data and Reporting/10-Valta AI/OnboardingTemplate/Output_AI"
 ALIAS = {"Lynwood 17506": "Lynnwood 17506", "Seattle 7434 Whole": "Seattle 7434", "Bellevue 2323": "Bellevue 2323 Whole"}
 MULTI = re.compile(r"Beachwood|Yacinde|Cottage|OSBR")
@@ -70,7 +80,7 @@ def as_cell(v):
     return v
 
 for fn in sorted(os.listdir(BASE)):
-    if not fn.endswith(".xlsx") or fn.startswith("~$"): continue
+    if not fn.endswith(".xlsx") or fn.startswith("~$") or fn in IGNORE: continue
     path = os.path.join(BASE, fn)
     wb = load(path)
     ws = wb["Property"]
@@ -119,6 +129,20 @@ for fn in sorted(os.listdir(BASE)):
                 targets["comm_handle" if seen else "comm_method"] = r; seen = True
             elif key in ("full name", "email address", "phone number"):
                 targets.setdefault({"full name": "full_name", "email address": "email", "phone number": "phone"}[key], r)
+        if fn[:-5] in REPLACE_OWNERS:
+            dbo = [o for o in db["owners"].get(k[0], []) if o["full_name"]]
+            used = max([c.column for r in targets.values() for c in r[1:] if c.value not in (None, "")] + [1])
+            for col in range(2, max(used, 1 + len(dbo)) + 1):
+                o = dbo[col - 2] if col - 2 < len(dbo) else {}
+                hdr = ow.cell(oh + 1, col)
+                want_hdr = ("Owner" if col == 2 else f"Owner {col - 1}") if o else None
+                if o and hdr.value in (None, "") or not o and hdr.value not in (None, ""):
+                    changes.append(("owner header", hdr, want_hdr))
+                for fld, r in targets.items():
+                    cell = ow.cell(r[0].row, col)
+                    if ds._v(clean_value(cell.value)) != ds._v(o.get(fld)):
+                        changes.append((f"owner {col - 1} {fld} (replaced)", cell, o.get(fld)))
+            targets = {}   # replaced wholesale; skip the by-name pass
         owners = {ds._v(o["full_name"]).lower(): o for o in db["owners"].get(k[0], []) if o["full_name"]}
         name_row = targets.get("full_name")
         filenames = set()
@@ -132,13 +156,19 @@ for fn in sorted(os.listdir(BASE)):
                 if fld == "full_name": continue
                 cell = ow.cell(r[0].row, c.column); new = o.get(fld)
                 if new and ds._v(clean_value(cell.value)) != ds._v(new):
+                    # A shared owner row takes the LAST import's spelling, so a phone
+                    # that differs only in punctuation would flip back and forth.
+                    if fld == "phone" and re.sub(r"\D", "", str(cell.value or "")) == re.sub(r"\D", "", new):
+                        continue
                     changes.append((f"owner {nm} {fld}", cell, new))
-        if set(owners) - filenames or filenames - set(owners):
+        if fn[:-5] not in REPLACE_OWNERS and (set(owners) - filenames or filenames - set(owners)):
             held.append((fn, sorted(filenames), sorted(owners)))
     for f, cell, new in changes:
         sec = f in secret_fields
         log.append((fn, k[1], f, "•••" if sec and cell.value else cell.value, "•••" if sec else new))
         cell.value = new
+        if isinstance(new, str) and re.match(r"(?i)^https?://\S+$", new):
+            cell.hyperlink = new     # keep the click target in step with the text
     if changes and APPLY:
         wb.save(path)
 

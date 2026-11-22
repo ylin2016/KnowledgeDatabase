@@ -13,9 +13,10 @@ rather than exact name.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from xlsx import missing_strings, open_workbook, sheet_rows
+from xlsx import missing_strings, open_workbook, sheet_hyperlinks, sheet_rows
 
 from fields import (
     canonical_label,
@@ -147,7 +148,25 @@ def _parse_owners(ws) -> list[dict]:
     return [o for o in owners if o["full_name"]]
 
 
-def _parse_listings(ws) -> list[dict]:
+# A link cell's text that only names the link ("Valta Link", "3D Link", "House
+# manual link") — the URL is the value. Anything else is real text and is kept.
+_LINK_PLACEHOLDER = re.compile(r"\b(link|manual|url)\b", re.I)
+
+
+def with_link(text: str | None, url: str | None, label: str = "") -> str | None:
+    """A cell's value once its hyperlink is taken into account."""
+    if not url or label.lower() == "property address":
+        return text          # an address links to a map; the address is the value
+    if text and re.match(r"(?i)^(https?://|www\.)", text):
+        return text          # already a URL; the link only repeats it
+    if text is None or url in text or text.lower() == label.lower() or (
+            _LINK_PLACEHOLDER.search(text) and len(text) <= 40):
+        return url if (text is None or url not in text) else text
+    return f"{text} ({url})"
+
+
+def _parse_listings(ws, links: dict | None = None) -> list[dict]:
+    links = links or {}
     rows = _rows(ws)
     head = _header_index(rows)
     if head is None:
@@ -165,7 +184,7 @@ def _parse_listings(ws) -> list[dict]:
         for c in range(1, ncols + 1)
     ]
 
-    for row in rows[head + 1:]:
+    for row_no, row in enumerate(rows[head + 1:], start=head + 1):
         if not row:
             continue
         raw_label = row[0]
@@ -183,6 +202,7 @@ def _parse_listings(ws) -> list[dict]:
 
         for c in range(1, ncols + 1):
             val = clean_value(row[c]) if c < len(row) else None
+            val = with_link(val, links.get((row_no, c)), label)
             if val is None:
                 continue
             listing = listings[c - 1]
@@ -221,7 +241,7 @@ def parse(path: str | Path) -> dict:
         if prop_ws is None:
             raise ParseError("no Property Info tab")
 
-        listings = _parse_listings(prop_ws)
+        listings = _parse_listings(prop_ws, sheet_hyperlinks(path, prop_ws.title))
         if not listings:
             raise ParseError("Property Info tab has no populated listing column")
 

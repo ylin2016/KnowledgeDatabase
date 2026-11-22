@@ -344,7 +344,8 @@ lockbox location, all nine), Redmond 7579 (HOA login), Seattle 9021 (circuit bre
 it). Every scan
 afterwards showed only owner-spelling drift (Bainbridge 11143, Microsoft 14615-D303, and
 Shoreline 15510, which now differs because the Lynnwood import respelled a shared owner's
-phone). Totals: 69 / 88 / 111 / 3909 attrs / 1112 secrets, both projects.
+phone). Totals: 69 / 88 / 111 / 3909 attrs / 1112 secrets, both projects (3910 attrs after the
+hyperlink re-import below).
 
 ## The Valta.ai feed files — `tools/sync_output_ai.py`
 
@@ -362,12 +363,30 @@ differ from the database (the feed names different owners) — an owner change
 is decided by a person; Mercer 3627 (3 files), Sammamish 5124-2 and Bellevue 14507 have no
 database listing.
 
-**Open: the import loses every hyperlink.** A cell like `Account Link` shows `Valta Link` and links
-to the booking page; `clean_value` reads the display text, so the database holds `Valta Link`,
-`3D Link`, `House manual link`, `Buildbook Link`, `Inventory Sheet Link` instead of URLs — 378
-values across the 111 listings. The connector then answers a link question with a label. The fix
-is in the parser: read `cell.hyperlink.target` when present (not available under openpyxl's
-read_only mode, so it needs the hyperlink rels read separately), then re-import everything.
+**Hyperlinks: the import reads the link, not just its text (fixed 2026-11-21).** A cell like
+`Account Link` shows `Valta Link` and links to the booking page. `clean_value` alone stores the
+display text, and did — 378 labels where URLs belonged, so the connector answered a link question
+with `Valta Link`. read_only mode never exposes `cell.hyperlink`, so `xlsx.sheet_hyperlinks()`
+reads the sheet XML and its rels directly (96 of 98 live workbooks carry links that way; none use
+`HYPERLINK()` formulas), and `parse_workbook.with_link()` decides the value:
+
+| cell text | stored |
+|---|---|
+| blank, or a placeholder (`link` / `manual` / `url`, <= 40 chars) | the URL |
+| already contains the URL, or is itself a URL | the text |
+| real text (`Front door`, `Building Key Management`) | `text (URL)` |
+| `Property Address` | the text — its link is only a map |
+
+Re-imported both projects 2026-11-21 (405 link values; the 13 secret changes were each the stored
+code with a link appended — checked before writing). Six cells still hold a bare label because
+the live sheet has no link behind them: `Cottage 7` account / inventory / Buildbook (its workbook
+is the damaged one; the Valta.ai feed still has all three URLs), and the Buildbook / inventory
+cells of `Edmonds 7819`, `Cottages All OSBR` and `Beachwood 7` (`VA`), which have no URL anywhere.
+Fix those in the sheet, not the database — `load()` rebuilds a property's rows on every import.
+
+Owner decisions applied to the feeds the same day with `--replace-owners`: Redmond 18641 and
+Seattle 10057 take the owners recorded in the database. Mercer 3627,
+Sammamish 5124-2 and Bellevue 14507's feeds are ignored by decision (`IGNORE` in the tool).
 
 ## Loaded (2026-09-27)
 
