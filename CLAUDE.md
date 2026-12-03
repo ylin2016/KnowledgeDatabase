@@ -415,7 +415,13 @@ Garbage/Recycling Lock Code` (in `sensitive_fields.yml` before the first import)
 texts point to that field. Cottages 6-9 already had their own, different `Vendor Access Code`.
 Imported OSBR plus five sheets edited since 11-21 (Bellevue 15746, Elektra 1203, Elektra 1305,
 Lynnwood 17506, Microsoft 14620-E205) into both: 69 / 111 / 4014 attrs / 1126 secrets, and no
-plaintext attr holds the code. The Valta.ai feed files are a separate copy and were not synced.
+plaintext attr holds the code.
+
+Valta.ai feeds synced the same day: `sync_output_ai.py --apply` (22 cells, 18 files), then
+`add_rows.py` added the three new rows to 95 feeds (117 values; the sync tool skips a field with
+no row in the feed, so new fields always need this step). Feeds hold codes in plaintext by design,
+the lock code included. A rerun of the sync plans 0 cells. `add_rows.py` reads openpyxl-saved
+files too: their labels are inline strings with `&#8211;` character references.
 
 ## Loaded (2026-09-27)
 

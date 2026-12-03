@@ -29,6 +29,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from html import unescape
 from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -83,6 +84,12 @@ _CELL = re.compile(r'<c\b([^>]*?)(?:/>|>(.*?)</c>)', re.S)
 
 
 def cell_text(attrs: str, body: str | None, sst: list[str]) -> str | None:
+    # openpyxl writes non-ASCII as character references (&#8211; for the en-dash)
+    t = _raw_text(attrs, body, sst)
+    return None if t is None else unescape(t)
+
+
+def _raw_text(attrs: str, body: str | None, sst: list[str]) -> str | None:
     if not body:
         return None
     if 't="s"' in attrs:
