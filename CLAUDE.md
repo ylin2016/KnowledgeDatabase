@@ -74,8 +74,14 @@ Import is idempotent per property: `load_db.load()` deletes and rebuilds that pr
 listings (attrs and secrets cascade), so a field deleted from a workbook disappears from the
 database instead of lingering. Re-running the whole import is always safe.
 
-**The database holds Active listings only (decided 2026-12-03).** "Active" = under management,
-the index's `Status` column. There is deliberately no status column: every query and connector
+**The database holds Active listings only (decided 2026-12-03).** "Active" = under management.
+Status comes from `Claude_projects/shared/reference/Property_Cohost.xlsx`, tab `Cohost-Property`,
+column `Status` (its `Logs` tab records each change); the index's `Status` column is used only for
+a listing Property_Cohost does not name (`discover.listing_status()`; a missing file raises rather
+than fall back). The index had drifted on 8 listings. First applied 2026-12-03: removed Bellevue
+1420 / 2243 / 242 / 701, Redmond 11641, Sammamish 5124 (5124-1), Seattle 1424C / 4201; added
+Mercer 3627 Lower. Redmond 11641 said Active against its 11-01 log line; the user confirmed
+Inactive and the cell was fixed. Totals after: 62 / 82 / 104 / 3754 attrs / 1053 secrets, both. There is deliberately no status column: every query and connector
 tool answers for managed listings with no filter to forget. Every index-driven import (even
 `--property X`) ends by pruning against the WHOLE index: listings no longer Active, properties
 with no Active listing left, and owners linked to no property are deleted. `--dry-run` shows what

@@ -31,6 +31,12 @@ INDEX_XLSX = DRIVE / "Data and Reporting/10-Valta AI/OnboardingTemplate/PPT Info
 INDEX_SHEET = "PropertyFolder"
 PROPERTIES_ROOT = DRIVE / "** Properties ** -- Valta"
 
+# Listing status (under management or not) is maintained in Property_Cohost, which keeps
+# a change log; the index's own Status column drifted from it (8 listings, 2026-12-03).
+# Property_Cohost wins for every listing it names; the index covers the rest.
+STATUS_XLSX = Path(__file__).resolve().parents[2] / "shared" / "reference" / "Property_Cohost.xlsx"
+STATUS_SHEET = "Cohost-Property"
+
 _ONBOARDING_RE = re.compile(r"onboarding", re.IGNORECASE)
 _EXCLUDE_RE = re.compile(r"(^~\$|^zzz_|do not use|template)", re.IGNORECASE)
 
@@ -60,8 +66,31 @@ def _column_map(header: list) -> dict[str, int]:
     return cols
 
 
+def listing_status(path: Path = STATUS_XLSX) -> dict[str, str]:
+    """{normalized listing name: 'active' / 'inactive'} from Property_Cohost.
+
+    Raises if the file or its columns are missing: falling back to the index
+    silently would resurrect every listing the index still calls Active.
+    """
+    wb = open_workbook(path)
+    try:
+        rows = sheet_rows(wb[STATUS_SHEET])
+    finally:
+        wb.close()
+    keys = [label_key(c) for c in rows[0]]
+    li, si = keys.index("listing"), keys.index("status")
+    out = {}
+    for row in rows[1:]:
+        name = clean_value(row[li]) if li < len(row) else None
+        status = clean_value(row[si]) if si < len(row) else None
+        if name and status:
+            out[_norm(name)] = status.lower()
+    return out
+
+
 def active_rows(index_path: Path = INDEX_XLSX) -> list[dict]:
-    """Every Active row, one per listing."""
+    """Every Active row, one per listing. Status: Property_Cohost first, then the index."""
+    status_of = listing_status()
     wb = open_workbook(index_path)
     try:
         if INDEX_SHEET not in wb.sheetnames:
@@ -80,10 +109,11 @@ def active_rows(index_path: Path = INDEX_XLSX) -> list[dict]:
             i = cols[key]
             return clean_value(row[i]) if i is not None and i < len(row) else None
 
-        if (cell("status") or "").lower() != "active":
-            continue
         listing = cell("listing")
         if not listing:
+            continue
+        status = status_of.get(_norm(listing)) or (cell("status") or "").lower()
+        if status != "active":
             continue
 
         # The folder cell is kept verbatim. A "/" in it is genuinely ambiguous —
