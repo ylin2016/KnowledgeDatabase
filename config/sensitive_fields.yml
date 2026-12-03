@@ -34,4 +34,7 @@ sensitive:
   - Maintenance - Utilities - Gas Account
   - Maintenance - Utilities - Water/Sewer Account
   - Maintenance - Utilities - Garbage/Recycling Account
+  # Dumpster/enclosure lock code (OSBR). Split out of Details/Location 2026-12-03,
+  # which had carried it in plaintext.
+  - Maintenance - Utilities - Garbage/Recycling Lock Code
   - HOA - Login

@@ -408,6 +408,15 @@ Account columns already matched both databases. Added two plaintext fields, to b
 Owner; 95) and `... Garbage/Recycling Bin Capacity` (`96 gallons`; 9). `NA` is not stored.
 Its `Active Listing` column was skipped by the user's decision. Totals: 4014 attrs, both projects.
 
+Same day, OSBR's dumpster lock code moved out of plaintext (user's decision). It sat in
+`Garbage/Recycling Details/Location` on all 13 cottage sheets and inside the `Vendor Access
+Location` sentence on Cottages 6-9. Now a new SECRET field `Maintenance - Utilities -
+Garbage/Recycling Lock Code` (in `sensitive_fields.yml` before the first import) holds it, and both
+texts point to that field. Cottages 6-9 already had their own, different `Vendor Access Code`.
+Imported OSBR plus five sheets edited since 11-21 (Bellevue 15746, Elektra 1203, Elektra 1305,
+Lynnwood 17506, Microsoft 14620-E205) into both: 69 / 111 / 4014 attrs / 1126 secrets, and no
+plaintext attr holds the code. The Valta.ai feed files are a separate copy and were not synced.
+
 ## Loaded (2026-09-27)
 
 Full import, both projects, verified identical by row count:
