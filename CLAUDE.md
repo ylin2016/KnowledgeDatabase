@@ -74,6 +74,15 @@ Import is idempotent per property: `load_db.load()` deletes and rebuilds that pr
 listings (attrs and secrets cascade), so a field deleted from a workbook disappears from the
 database instead of lingering. Re-running the whole import is always safe.
 
+**The database holds Active listings only (decided 2026-12-03).** "Active" = under management,
+the index's `Status` column. There is deliberately no status column: every query and connector
+tool answers for managed listings with no filter to forget. Every index-driven import (even
+`--property X`) ends by pruning against the WHOLE index: listings no longer Active, properties
+with no Active listing left, and owners linked to no property are deleted. `--dry-run` shows what
+would go; more than 10 removals in one run is refused without `--yes-prune` (a broken index read
+must not empty the database). To take a listing out of the database, set it Inactive in the index
+and run any import, in both projects.
+
 That idempotence is keyed on `properties.nickname`, which is why it cannot clean up after a
 change in *shape*. When OSBR's cottages became listings under one property, the 20 old
 `Cottage 1` / `Beachwood 4` / `Bellevue 2323 Main` property rows stopped being written to and

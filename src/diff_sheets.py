@@ -297,7 +297,7 @@ def main() -> int:
         for p, why in sorted(blocked.items()):
             print(f"  BLOCKED {p}: {blockers[why]}")
         for p in gone:
-            print(f"  STALE   {p}: no longer Active — re-import will not remove it")
+            print(f"  STALE   {p}: no longer Active — any import_onboarding.py run removes it")
         if shared:
             print(f"  skip (owner spelling drift only): {', '.join(shared)}")
 

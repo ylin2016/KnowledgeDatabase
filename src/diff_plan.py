@@ -55,7 +55,7 @@ def main() -> int:
         print(f"\nSTALE — in the database, no longer Active in the index ({len(removed)}):")
         for prop, name in removed:
             print(f"  {prop:24} {name}")
-        print("\n  Re-import will NOT clear these; only reset_db.py + a full import will.")
+        print("\n  Any import_onboarding.py run (even --property) removes these.")
     else:
         print("\nSTALE: none.")
 
