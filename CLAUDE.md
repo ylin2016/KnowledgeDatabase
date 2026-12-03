@@ -388,6 +388,26 @@ Owner decisions applied to the feeds the same day with `--replace-owners`: Redmo
 Seattle 10057 take the owners recorded in the database. Mercer 3627,
 Sammamish 5124-2 and Bellevue 14507's feeds are ignored by decision (`IGNORE` in the tool).
 
+## Adding a field to every sheet — `tools/add_rows.py`
+
+`python tools/add_rows.py PLAN.json [--apply]` writes new label rows into workbooks' Property tab
+by zip surgery (only that sheet's XML changes; inline strings, so `sharedStrings.xml` is
+untouched). It never inserts: it fills the first empty row after the last row with data — Google
+Sheets exports pad the tab to ~1000 empty styled rows — so validations, merges and hyperlinks
+below do not shift. A label already present is updated in place, so re-runs are idempotent.
+Styles are copied from the PLAN's `after` row. Works on all 98 workbooks, including those
+openpyxl cannot load (missing `drawing1.xml`).
+
+A field that exists only in the database is wiped by the next import of that property, so a
+new field goes to BOTH: database now, sheets via this tool, then a `diff_sheets.py` rescan must
+show no change.
+
+2026-12-03: `inputs/garbage_recycling.xlsx` (one row per listing). Its Pickup days / Details /
+Account columns already matched both databases. Added two plaintext fields, to both projects and
+86 workbooks (104 values): `Maintenance - Utilities - Garbage/Recycling Handler` (Guest / Valta /
+Owner; 95) and `... Garbage/Recycling Bin Capacity` (`96 gallons`; 9). `NA` is not stored.
+Its `Active Listing` column was skipped by the user's decision. Totals: 4014 attrs, both projects.
+
 ## Loaded (2026-09-27)
 
 Full import, both projects, verified identical by row count:
