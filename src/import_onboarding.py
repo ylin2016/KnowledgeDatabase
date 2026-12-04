@@ -15,6 +15,7 @@ import traceback
 from pathlib import Path
 
 import discover
+import listing_index
 from build import build
 from db import connect, describe, get_dsn
 from load_db import load
@@ -61,12 +62,14 @@ def prune(conn, active: set[tuple[str, str]], dry_run: bool) -> list[tuple[str, 
         if lid is not None and p in active_props and (p, l) not in active
     })
     removed = [(p, None) for _, p in gone_props] + [(p, l) for _, p, l in gone_listings]
-    if dry_run or not removed:
+    if dry_run:
         return removed
     for lid, _, _ in gone_listings:
         conn.execute("delete from listings where listing_id = %s", (lid,))
     for pid, _ in gone_props:
         conn.execute("delete from properties where property_id = %s", (pid,))
+    # Unconditional: a re-import that drops an owner from a sheet (or a column
+    # that turns out not to be an owner) orphans that owner with nothing removed.
     conn.execute(
         "delete from owners o where not exists "
         "(select 1 from property_owners po where po.owner_id = o.owner_id)"
@@ -177,6 +180,10 @@ def main() -> int:
                           else "\nno longer Active: none")
                     for p, l in removed:
                         print(f"  {p}" + (f" / {l}" if l else "   (whole property)"))
+                # load() gave re-imported listings new listing_ids; relink.
+                rep = listing_index.sync(pconn, dry_run=args.dry_run)
+                print()
+                listing_index.print_report(rep, args.dry_run)
             finally:
                 if conn is None:
                     pconn.close()

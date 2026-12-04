@@ -25,7 +25,10 @@ INSTRUCTIONS = (
     "more LISTINGS: 'Seattle 10057' has Whole/Upper/Lower listings that share "
     "an address but have different door codes, bed counts and cleaning fees, "
     "so answer per listing unless asked about the building. Most facts live "
-    "in listing_attrs as label/value text — use search() first."
+    "in listing_attrs as label/value text — use search() first. Results "
+    "cover ACTIVE (under management) listings only; include Inactive "
+    "listings only when the user asks for them (list_listings(status=...), "
+    "or the listing_index_all table)."
 )
 
 _SECRETS_NOTE = (
@@ -175,13 +178,42 @@ def build_server(
         """)
 
     @mcp.tool()
+    def list_listings(status: str = "Active", name: str | None = None) -> list[dict] | dict:
+        """Every listing from Property_Cohost with its status, property and rental type.
+
+        Defaults to Active (under management). Pass status="Inactive" or "all"
+        ONLY when the user asks about inactive or former listings — those carry
+        no onboarding data beyond this row. `name` filters on a partial listing name.
+        """
+        st = status.strip().lower()
+        if st not in ("active", "inactive", "all"):
+            return {"error": "status must be Active, Inactive or all"}
+        where, params = [], []
+        if st != "all":
+            where.append("status = %s")
+            params.append(st.capitalize())
+        if name:
+            where.append("listing ilike %s")
+            params.append(f"%{name}%")
+        return _query(
+            "select listing, status, property, rental_type, listing_id is not null as has_data "
+            "from listing_index_all"
+            + (" where " + " and ".join(where) if where else "")
+            + " order by property nulls last, listing",
+            tuple(params), limit=MAX_ROWS,
+        )
+
+    @mcp.tool()
     def sql(query: str, limit: int = 50) -> list[dict] | dict:
         """Run one read-only SELECT for questions the shaped tools cannot answer.
 
         Runs inside a read-only transaction, so a write fails at the server
         rather than on trust. Tables: properties, owners, property_owners,
         listings, listing_attrs (label/value text), listing_secrets (value_enc
-        bytea, opaque).
+        bytea, opaque) and listing_index (listing, listing_id, property_id,
+        property, status, rental_type) hold ACTIVE listings only. Query
+        listing_index_all (same columns, Active and Inactive) only when the user
+        asks about inactive / former listings; Inactive listings have no other data.
         """
         if not _READ_ONLY.match(query):
             return {"error": "only SELECT / WITH queries are accepted"}

@@ -122,6 +122,15 @@ def _parse_owners(ws) -> list[dict]:
         for c in range(1, ncols + 1)
     ]
 
+    # A column headed by another role (Tenant, Neighbor, Backup Contact for
+    # Emergency) is a contact, not an owner. A BLANK header still counts: third
+    # owners routinely have none (see _column_count).
+    header = rows[head]
+    not_owner = {
+        c for c in range(1, ncols + 1)
+        if c < len(header) and (h := label_key(header[c])) and not h.startswith("owner")
+    }
+
     seen_comm = False
     for row in rows[head + 1:]:
         if not row:
@@ -145,7 +154,7 @@ def _parse_owners(ws) -> list[dict]:
             if val is not None and owners[c - 1][target] is None:
                 owners[c - 1][target] = val
 
-    return [o for o in owners if o["full_name"]]
+    return [o for o in owners if o["full_name"] and o["ordinal"] not in not_owner]
 
 
 # A link cell's text that only names the link ("Valta Link", "3D Link", "House

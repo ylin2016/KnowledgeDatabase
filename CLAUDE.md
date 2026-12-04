@@ -86,8 +86,32 @@ tool answers for managed listings with no filter to forget. Every index-driven i
 `--property X`) ends by pruning against the WHOLE index: listings no longer Active, properties
 with no Active listing left, and owners linked to no property are deleted. `--dry-run` shows what
 would go; more than 10 removals in one run is refused without `--yes-prune` (a broken index read
-must not empty the database). To take a listing out of the database, set it Inactive in the index
-and run any import, in both projects.
+must not empty the database). To take a listing out of the database, set it Inactive in
+Property_Cohost and run any import, in both projects.
+
+**`listing_index_all` is the one exception: every listing Property_Cohost names, Active and
+Inactive (added 2026-12-03).** Searchers read the VIEW `listing_index` = `listing_index_all where
+status = 'Active'`: the user's rule is that a search returns Active listings unless the person asks
+for inactive ones, and putting the filter under the obvious name binds every client, including the
+claude.ai "Valta Knowledgebase" connector, which reads these tables generically. Row-level security
+was tried first and dropped: `neondb_owner` has BYPASSRLS. The MCP server's `list_listings(status=
+"Active"|"Inactive"|"all")` and its instructions carry the same rule. Columns: `listing` (PK, the Property_Cohost name), `listing_id`, `property_id`,
+`property`, `status` (Active/Inactive), `rental_type` (Property_Cohost `Type`: STR / LTR / Mixed /
+STR_cleaningOnly). It carries no data beyond that, so the Active-only rule still holds for the
+tables with content. `src/listing_index.py` rebuilds the table, and every index-driven import calls it after
+the prune, because `load()` re-creates listings with NEW listing_ids (the FKs are `on delete set
+null`, so a stale link reads NULL rather than wrong). Matching is on `discover._norm` nicknames.
+Only rows with a value in Property_Cohost's `Listings` column (the channel listing,
+`SF-Bainbridge 11143`) are read; the 25 without one are whole-property, entity or staff rows
+(Beachwood, OSBR, Seattle 10057, Yacinde HOA, Elektra units, Valta Realty, …) and are skipped
+(user rule 2026-12-03). Load: 161 rows (125 Active, 36 Inactive). Kirkland 10925 was added the same day (it had a sheet
+but no index rows): 3 PropertyFolder rows written, and the sheet's Property Nickname row renamed
+from "10925 Kirkland Main / 10923 Kirkland Lower / 10925 Garage Upper" to the Property_Cohost names
+Main / Lower / ADU, because build matches sheet columns to listings by name. After: 107 linked =
+every `listings` row; the 18 Active rows with no listing_id (Yacinde/Timesharing units, Burien
+14407) have no onboarding sheet. Totals 63 / 81 / 107 / 3776 attrs / 1061 secrets, both (owners 84 → 81 after the non-owner-column fix below). Only listing_index applies the
+`Listings` filter; `discover.listing_status()` (the import's status source) reads every row. The run prints `!!` and exits 1 if an Inactive listing is still in
+`listings` or a `listings` row is missing from Property_Cohost.
 
 That idempotence is keyed on `properties.nickname`, which is why it cannot clean up after a
 change in *shape*. When OSBR's cottages became listings under one property, the 20 old
@@ -504,6 +528,13 @@ match. When reporting gaps, keep "folder not found" and "folder has no workbook"
 they have different fixes — `inspect_missing.py` prints what is actually on disk for each,
 including every `*onboarding*.xlsx` at the property level, which distinguishes "the sheet was
 never made" from "the `File` cell does not match what it is called".
+
+**Owner-tab columns that are not owners.** The Owner tab's header row names each column, and
+some sheets use a column for another contact: Kirkland 10925 `Tenant`, Poulsbo 3956 `Neighbor`, Poulsbo 3866 `Backkup`, Bainbridge 11143 `Backup Contact
+for Emergency`. Until 2026-12-03 every column was imported as an owner. `_parse_owners` now skips a
+column whose header is filled and does not start with "owner"; a BLANK header still counts as an
+owner (third owners usually have none; Seattle 10057 has one, a family contact, kept as owner). Owners
+left linked to no property are deleted on every import, not only when the prune removes something.
 
 ## Reading the source files from a sandbox
 

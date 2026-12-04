@@ -128,6 +128,33 @@ create table if not exists listing_secrets (
     primary key (listing_id, field)
 );
 
+-- ---------------------------------------------------------- listing index
+
+-- Every listing Property_Cohost names (rows with a `Listings` value), Active AND
+-- Inactive. The tables above hold Active listings only, so listing_id /
+-- property_id are NULL for an Inactive listing and for an Active one with no
+-- onboarding sheet (Yacinde units). Rebuilt by src/listing_index.py at the end of
+-- every import: load() re-creates listings with new listing_ids, so the link is
+-- refreshed, never trusted stale.
+create table if not exists listing_index_all (
+    listing     text primary key,   -- name exactly as in Property_Cohost
+    listing_id  bigint references listings (listing_id) on delete set null,
+    property_id bigint references properties (property_id) on delete set null,
+    property    text,               -- Property_Cohost "Property"
+    status      text not null check (status in ('Active', 'Inactive')),
+    rental_type text,               -- Property_Cohost "Type": STR / LTR / Mixed / ...
+    synced_at   timestamptz not null default now()
+);
+
+create index if not exists listing_index_all_listing_id_idx on listing_index_all (listing_id);
+
+-- What searchers read: Active only, under the obvious name, so any client (the
+-- connector's sql tool, a generic table reader) filters without being told.
+-- Inactive listings are reached only by asking for listing_index_all.
+-- (Row-level security was tried and rejected: neondb_owner has BYPASSRLS.)
+create or replace view listing_index as
+select * from listing_index_all where status = 'Active';
+
 -- ----------------------------------------------------------------- views
 
 -- Rebuilds the workbook's read-only Summary tab from stored data, so the
